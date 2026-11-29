@@ -1,5 +1,7 @@
 # Navicat Premium 18 (macOS) 永久试用补丁
 
+> 仓库地址：<https://github.com/SiyXo511/navicat18-macos-patch>
+
 把 **Navicat Premium 18.0.6 (macOS arm64)** 的 14 天试用判断补丁成"永远有效"，
 无需激活、无需序列号、不联网校验，保留全部本地功能与已有连接配置。
 
@@ -50,7 +52,7 @@ cset w22, ge               ; 返回：现在是否还在试用期
 前置：已从官网安装好官方版 `Navicat Premium 18.app`（先别启动）。
 
 ```bash
-git clone <this-repo>
+git clone https://github.com/SiyXo511/navicat18-macos-patch.git
 cd navicat18-macos-patch
 chmod +x scripts/*.sh
 sudo ./scripts/build_and_install.sh
