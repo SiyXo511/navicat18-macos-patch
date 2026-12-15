@@ -1,7 +1,7 @@
 # Navicat Premium 18 (macOS) 永久试用补丁
 
-把 **Navicat Premium 18.0.6 (macOS arm64)** 的 14 天试用判断补丁成"永远有效"，
-无需激活、无需序列号、不联网校验，保留全部本地功能与已有连接配置。
+把 **Navicat Premium 18 (macOS arm64)** 的 14 天试用判断补丁成"永远有效"，
+无需激活、无需序列号、不联网校验，保留全部本地功能、连接配置与**钥匙串里的密码**。
 
 > 本项目仅用于 macOS 逆向工程学习与研究，请在**你自己拥有授权/环境**的前提下使用。
 > 喜欢这个软件请购买正版。
@@ -13,9 +13,9 @@
 | 项 | 值 |
 |---|---|
 | 系统 | macOS（Apple Silicon / arm64），实测 macOS 27.0 |
-| App | Navicat Premium **18.0.6**，build **323**（arm64） |
+| App | Navicat Premium **18.0.6**（build 323）/ **18.0.7**，arm64 |
 | 目标文件 | `Navicat Premium 18.app/Contents/Frameworks/libcc.dylib` |
-| 原始 libcc sha256 | `037da53b853022d5bb47a08bfea47ed2ae062877c026ab809a1ef44e17c7bac2`（可选核对） |
+| 原始 libcc sha256 | 18.0.6：`037da53b853022d5bb47a08bfea47ed2ae062877c026ab809a1ef44e17c7bac2`<br>18.0.7：`695f458ea4faa601eba141a5882962493cc25a609706c57719205877802bc257` |
 
 其他 18.x 版本大概率同样适用，但函数偏移会变——脚本会自动定位，定位失败时看 [docs/analysis.md](docs/analysis.md) 里的方法重新找。
 
@@ -45,9 +45,29 @@ cset w22, ge               ; 返回：现在是否还在试用期
 
 ---
 
-## 3. 一键构建安装
+## 3. 关键：只改 libcc，不要整包重签
 
-前置：已从官网安装好官方版 `Navicat Premium 18.app`（先别启动）。
+改完 `libcc.dylib` 后只需**对 libcc 单独做 ad-hoc 重签**，**主程序 `Navicat Premium` 的官方 Developer ID 签名、entitlements、provisioning profile 全部保持原样**。
+
+为什么必须这样（这是绕开 `-34018` 的关键）：
+
+- Navicat 把连接密码存进 Keychain，访问组是 `VH7G2MRF27.com.prect.Navicat.conn_common_access_group`（前缀是厂商的 Team ID）；
+- 访问组权限来自**主程序签名里的 `keychain-access-groups` + `application-identifier` entitlement**，由 Apple 签发，ad-hoc 签名拿不到；
+- 如果像旧版脚本那样把整个 App 用 ad-hoc 重签，这些 entitlement 会全部丢失 → 保存密码时报 **`Failed to save password Error code: -34018`**（`errSecMissingEntitlement`）；
+- 而只动 `libcc.dylib`、保持主程序原签名，主程序的 entitlements 还在，Keychain 访问组照常可用（App 本身带 `disable-library-validation`，允许加载不同签名的 dylib）。
+
+实测（18.0.7，只签 libcc）：进程内带访问组查询 Keychain 返回 `-25300`（item not found，**不是** `-34018`），即权限正常。
+
+> 副作用：`codesign --verify --deep` / `spctl` 会提示 `nested code is modified or invalid`（libcc 的 hash 变了，主程序资源封印对不上）——**这是预期的**，不影响本机启动和运行（LaunchServices 不校验资源封印）。
+
+---
+
+## 4. 一键构建安装
+
+**前置**：从官网安装好**官方版** `Navicat Premium 18.app`（先别启动）。
+
+> 如果你之前跑过旧版脚本（整包 ad-hoc 重签），请先卸载并从官网 dmg 重新安装官方版，再执行下面的脚本。
+> 脚本会自动检查主程序是否还是官方签名。
 
 ```bash
 git clone https://github.com/SiyXo511/navicat18-macos-patch.git
@@ -60,7 +80,7 @@ sudo ./scripts/build_and_install.sh
 
 1. 把 `/Applications/Navicat Premium 18.app` 复制到临时目录（**原版不动**）
 2. 自动定位并打补丁到 `libcc.dylib`
-3. 用 `resources/entitlements.plist` 做 ad-hoc 重签名（必须，否则改过的库加载不了）
+3. **只**对 `libcc.dylib` 做 ad-hoc 重签（主程序原签名 / entitlements 保持不动）
 4. 把原版改名成 `Navicat Premium 18.orig.app` 备份
 5. 把补丁版装回 `/Applications/Navicat Premium 18.app`
 
@@ -70,11 +90,14 @@ sudo ./scripts/build_and_install.sh
 open -a "/Applications/Navicat Premium 18.app"
 ```
 
-应直接进入主界面，**无试用弹窗、无过期拦截**。
+应直接进入主界面，**无试用弹窗、无过期拦截**；保存密码、读取已存密码正常。
+
+> 若首次启动提示"已损坏/无法打开"（浏览器下载的 dmg 带 quarantine），执行：
+> `xattr -dr com.apple.quarantine "/Applications/Navicat Premium 18.app"`
 
 ---
 
-## 4. 手动步骤（想自己来）
+## 5. 手动步骤（想自己来）
 
 ```bash
 APP="/Applications/Navicat Premium 18.app"
@@ -84,10 +107,8 @@ ditto "$APP" "$WORK/Navicat Premium 18.app"
 # 1) 打补丁
 python3 scripts/patch_libcc.py "$WORK/Navicat Premium 18.app/Contents/Frameworks/libcc.dylib"
 
-# 2) 重签名
-codesign --force --deep --sign - \
-  --entitlements resources/entitlements.plist \
-  "$WORK/Navicat Premium 18.app"
+# 2) 只对 libcc.dylib 做 ad-hoc 重签（不要用 --deep 签整个 App！）
+codesign --force --sign - "$WORK/Navicat Premium 18.app/Contents/Frameworks/libcc.dylib"
 
 # 3) 替换安装（先备份原版）
 mv "$APP" "/Applications/Navicat Premium 18.orig.app"
@@ -96,12 +117,12 @@ ditto "$WORK/Navicat Premium 18.app" "$APP"
 
 ---
 
-## 5. 其他脚本
+## 6. 其他脚本
 
 | 脚本 | 作用 |
 |---|---|
 | `scripts/patch_libcc.py` | 定位 + 打补丁（支持 `--dry-run` 只看是否定位成功） |
-| `scripts/build_and_install.sh` | 一键复制 / 打补丁 / 重签 / 安装 |
+| `scripts/build_and_install.sh` | 一键复制 / 打补丁 / 只签 libcc / 安装 |
 | `scripts/disable_update.sh` | 关闭 Sparkle 自动更新（防止更新把补丁覆盖掉） |
 | `scripts/restore.sh` | 从 `.orig.app` 备份还原原版 |
 
@@ -115,29 +136,28 @@ ditto "$WORK/Navicat Premium 18.app" "$APP"
 
 ---
 
-## 6. 注意事项
+## 7. 注意事项
 
-1. **重签名后 App 不再是官方签名**（ad-hoc），本地正常运行，但不要指望公证/自动更新。
+1. **不要整包 ad-hoc 重签**。主程序保持官方 Developer ID 签名，这样才能保留 `keychain-access-groups` 等 entitlement，密码功能才正常。
 2. **不要更新 App**。Sparkle 更新会下载官方包替换掉补丁版；`disable_update.sh` 只是关掉自动检查。
-3. **App 更新/大版本升级后函数偏移会变**：重新跑 `build_and_install.sh` 即可，脚本会自动重新定位。
+3. **App 更新/大版本升级后函数偏移会变**：重新跑 `build_and_install.sh` 即可，脚本会自动重新定位（18.0.6 → 18.0.7 已实测自动定位成功）。
+   升级方式：从官网装新官方版 → 再跑一次脚本（不要直接在补丁版上点更新）。
 4. 补丁只改试用判断，**不碰注册状态、不碰数据库配置**，已有的连接、查询、偏好都会保留。
-5. "永久"建立在"这个 14 天判断是唯一入口"的前提上；如果某天仍出现过期提示，说明新版本加了第二处校验，
-   按 `docs/analysis.md` 的方法再补一处即可。
+5. 若 `codesign --verify --deep` 报 `nested code is modified or invalid`，属于预期现象（libcc hash 变了），不影响使用。
 6. 补丁版重启、开关机后依然有效（补丁写进 `libcc.dylib` 文件里，不是内存补丁）。
 
 ---
 
-## 7. 目录结构
+## 8. 目录结构
 
 ```
 .
 ├── README.md
 ├── LICENSE
 ├── docs/
-│   ├── analysis.md          # 逆向分析过程：怎么找到这个函数的、怎么在新版本里重新定位
+│   ├── analysis.md          # 逆向分析：怎么找到这个函数的、怎么在新版本里重新定位
+│   ├── keychain-entitlement.md  # -34018 报错的原因与"只签 libcc"的修复原理
 │   └── research-notes.md    # 附带研究记录（序列号算法、离线激活流程、注入能力）
-├── resources/
-│   └── entitlements.plist   # 重签名用的最小 entitlements（实测可用）
 └── scripts/
     ├── patch_libcc.py
     ├── build_and_install.sh
@@ -145,6 +165,6 @@ ditto "$WORK/Navicat Premium 18.app" "$APP"
     └── restore.sh
 ```
 
-## 8. License
+## 9. License
 
 代码部分 MIT，文档 CC BY 4.0。仅供研究学习，请支持正版软件。

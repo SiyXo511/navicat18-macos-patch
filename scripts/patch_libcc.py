@@ -16,8 +16,11 @@ import hashlib
 import os
 import sys
 
-# 18.0.6 (build 323) arm64 原始 libcc.dylib 的 sha256（仅供提示，不强制校验）
-KNOWN_SHA256 = "037da53b853022d5bb47a08bfea47ed2ae062877c026ab809a1ef44e17c7bac2"
+# 已知版本原始 libcc.dylib 的 sha256（仅供提示，不强制校验）
+KNOWN_SHA256 = {
+    "037da53b853022d5bb47a08bfea47ed2ae062877c026ab809a1ef44e17c7bac2": "18.0.6 (build 323)",
+    "695f458ea4faa601eba141a5882962493cc25a609706c57719205877802bc257": "18.0.7",
+}
 
 # 函数入口(prologue) 20 字节
 PROLOGUE = bytes.fromhex(
@@ -106,8 +109,10 @@ def main():
     if not args.quiet:
         print(f"[*] 文件: {path}")
         print(f"[*] sha256: {sha}")
-        if sha != KNOWN_SHA256:
-            print("[!] 与已知 18.0.6 版本的 hash 不同（可能是新版本），尝试自动定位…")
+        if sha not in KNOWN_SHA256:
+            print("[!] 与已知 18.0.6 / 18.0.7 的 hash 都不同（可能是新版本），尝试自动定位…")
+        else:
+            print(f"[*] 识别为 Navicat {KNOWN_SHA256[sha]} 的 libcc.dylib")
 
     off, how = locate(bytes(data))
     if off is None:

@@ -150,3 +150,13 @@ add x2, x8, #0x500
 - `sample`（`/usr/bin/sample`）抓运行中进程调用栈
 - `lldb`（可选，配合重签名副本做断点调试）
 - 十六进制查看/编辑：任意（脚本用 Python 直接改）
+
+
+## 8. 18.0.7 的定位情况
+
+用同一套特征（prologue + 14 天常量）自动定位 **18.0.7** 的 `libcc.dylib`：
+命中偏移变为 `0x3240CA0`（18.0.6 是 `0x2F12634`），脚本无需改动即可定位成功。
+
+注意：打补丁后**只对 `libcc.dylib` 做 ad-hoc 重签**，不要整包重签，
+否则会丢失主程序的 `keychain-access-groups` 等 entitlement，导致保存密码报 `-34018`
+（详见 [keychain-entitlement.md](keychain-entitlement.md)）。
