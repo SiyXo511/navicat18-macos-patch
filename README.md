@@ -64,10 +64,17 @@ cset w22, ge               ; 返回：现在是否还在试用期
 
 ## 4. 一键构建安装
 
-**前置**：从官网安装好**官方版** `Navicat Premium 18.app`（先别启动）。
+**前置**：从官网安装好**官方版**（先别启动）。
+
+官方 dmg 默认会把 App 装成 `/Applications/Navicat Premium.app`；为了和旧版共存也可以装成
+`/Applications/Navicat Premium 18.app`。脚本两个名字都会自动找；也可以手动把路径作为参数传入：
+
+```bash
+./scripts/build_and_install.sh "/Applications/Navicat Premium.app"
+```
 
 > 如果你之前跑过旧版脚本（整包 ad-hoc 重签），请先卸载并从官网 dmg 重新安装官方版，再执行下面的脚本。
-> 脚本会自动检查主程序是否还是官方签名。
+> 脚本会自动检查主程序是否还是官方签名、版本是否为 18.x。
 
 ```bash
 git clone https://github.com/SiyXo511/navicat18-macos-patch.git
@@ -78,22 +85,25 @@ sudo ./scripts/build_and_install.sh
 
 脚本会依次做：
 
-1. 把 `/Applications/Navicat Premium 18.app` 复制到临时目录（**原版不动**）
+1. 自动找到官方 App 并复制到临时目录（**原版不动**；依次找 `Navicat Premium 18.app`、`Navicat Premium.app`）
 2. 自动定位并打补丁到 `libcc.dylib`
 3. **只**对 `libcc.dylib` 做 ad-hoc 重签（主程序原签名 / entitlements 保持不动）
-4. 把原版改名成 `Navicat Premium 18.orig.app` 备份
-5. 把补丁版装回 `/Applications/Navicat Premium 18.app`
+4. 把原版改名成 `*.orig.app` 备份
+5. 把补丁版装回原路径
 
-完成后启动：
+完成后启动（路径按你的实际 App 文件名）：
 
 ```bash
-open -a "/Applications/Navicat Premium 18.app"
+open -a "/Applications/Navicat Premium 18.app"   # 或 "/Applications/Navicat Premium.app"
 ```
 
 应直接进入主界面，**无试用弹窗、无过期拦截**；保存密码、读取已存密码正常。
 
 > 若首次启动提示"已损坏/无法打开"（浏览器下载的 dmg 带 quarantine），执行：
-> `xattr -dr com.apple.quarantine "/Applications/Navicat Premium 18.app"`
+> `xattr -dr com.apple.quarantine "/Applications/Navicat Premium.app"`（路径按实际文件名）。
+
+> 老版本脚本在 macOS 自带的 bash 3.2 下会把紧跟在变量后面的中文标点当作变量名的一部分，
+> 找不到 App 时会误报 `APP_SRC?: unbound variable`——已修复（变量改用 `${VAR}` 写法）。
 
 ---
 

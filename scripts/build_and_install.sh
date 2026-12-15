@@ -4,20 +4,43 @@
 # 用法: ./scripts/build_and_install.sh [/Applications/Navicat Premium 18.app]
 set -euo pipefail
 
-APP_SRC="${1:-/Applications/Navicat Premium 18.app}"
+APP_SRC="${1:-}"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d)"
 BUILD="$WORK/Navicat Premium 18.app"
-ORIG="${APP_SRC%.app}.orig.app"
 
 cleanup() { rm -rf "$WORK"; }
 trap cleanup EXIT
 
-[ -d "$APP_SRC" ] || { echo "[x] 找不到 $APP_SRC，请先安装官方版"; exit 1; }
+# 定位官方安装的 App：官方 dmg 默认装成 "Navicat Premium.app"；
+# 为了与旧版共存也可以装成 "Navicat Premium 18.app"。两种名字都支持，也可手动传路径。
+if [ -n "$APP_SRC" ] && [ ! -d "$APP_SRC" ]; then
+  echo "[x] 指定的 App 路径不存在: ${APP_SRC}"
+  exit 1
+fi
+if [ -z "$APP_SRC" ]; then
+  for cand in "/Applications/Navicat Premium 18.app" "/Applications/Navicat Premium.app" \
+              "$HOME/Applications/Navicat Premium 18.app" "$HOME/Applications/Navicat Premium.app"; do
+    if [ -d "$cand" ]; then APP_SRC="$cand"; break; fi
+  done
+fi
+if [ -z "$APP_SRC" ]; then
+  echo "[x] 没找到 Navicat Premium 18.app，请先从官网安装官方版，或手动指定路径："
+  echo "    ./scripts/build_and_install.sh \"/Applications/Navicat Premium 18.app\""
+  exit 1
+fi
+ORIG="${APP_SRC%.app}.orig.app"
+
 if pgrep -f "Navicat Premium" >/dev/null 2>&1; then
   echo "[!] 检测到 Navicat 正在运行，请先完全退出（Cmd+Q 或 pkill）再执行。"
   exit 1
 fi
+
+VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_SRC/Contents/Info.plist" 2>/dev/null || echo "?")
+case "$VER" in
+  18.*) ;;
+  *) echo "[x] 这个 App 是版本 ${VER}，不是 Navicat Premium 18.x，脚本不适用。"; exit 1 ;;
+esac
 
 MAIN="$APP_SRC/Contents/MacOS/Navicat Premium"
 if ! codesign -dvvv "$MAIN" 2>&1 | grep -q "Developer ID Application"; then
@@ -27,8 +50,7 @@ if ! codesign -dvvv "$MAIN" 2>&1 | grep -q "Developer ID Application"; then
   exit 1
 fi
 
-VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_SRC/Contents/Info.plist" 2>/dev/null || echo "?")
-echo "[*] 源 App: $APP_SRC (版本 $VER, 官方 Developer ID 签名)"
+echo "[*] 源 App: ${APP_SRC} (版本 ${VER}, 官方 Developer ID 签名)"
 
 echo "[*] 复制到临时目录…"
 ditto "$APP_SRC" "$BUILD"
@@ -48,7 +70,7 @@ if [ ! -d "$ORIG" ]; then
   echo "[*] 备份原版 -> $ORIG"
   mv "$APP_SRC" "$ORIG"
 else
-  echo "[!] 已存在备份 $ORIG（不覆盖）"
+  echo "[!] 已存在备份 ${ORIG}（不覆盖）"
   rm -rf "$APP_SRC"
 fi
 
